@@ -52,3 +52,11 @@ type AwaitingConfirmationEventPayload struct {
 	ToolName       string                 `json:"tool_name"`       // 需要确认的工具名称
 	Arguments      map[string]interface{} `json:"arguments"`       // 工具调用的参数
 }
+
+// AwaitingFeedbackEventPayload 是 "awaiting_feedback" 事件的负载结构。
+// 用于通知客户端代理正在等待用户提供反馈或决策。
+type AwaitingFeedbackEventPayload struct {
+	ConfirmationID string   `json:"confirmation_id"` // 反馈请求的唯一 ID (复用 ConfirmationID)
+	Question       string   `json:"question"`        // 向用户提出的问题
+	Options        []string `json:"options"`         // （可选）提供给用户的选项列表
+}

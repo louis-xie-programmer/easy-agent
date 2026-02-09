@@ -7,7 +7,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.17.0"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -32,14 +32,18 @@ func InitTracerProvider(version string) (*sdktrace.TracerProvider, error) {
 		return nil, err
 	}
 
+	// 获取默认资源
+	defaultRes := resource.Default()
+
 	// 创建一个资源，用于描述应用程序
 	// 包含服务名称和服务版本等属性
+	// 注意：使用 defaultRes.SchemaURL() 以确保与默认资源的 Schema URL 一致，避免合并冲突
 	r, err := resource.Merge(
-		resource.Default(), // 默认资源，包含一些通用的属性
+		defaultRes,
 		resource.NewWithAttributes(
-			semconv.SchemaURL,                 // OpenTelemetry 语义约定 Schema URL
-			semconv.ServiceName("easy-agent"), // 服务名称
-			semconv.ServiceVersion(version),   // 服务版本
+			defaultRes.SchemaURL(),
+			semconv.ServiceNameKey.String("easy-agent"), // 服务名称
+			semconv.ServiceVersionKey.String(version),   // 服务版本
 		),
 	)
 	if err != nil {

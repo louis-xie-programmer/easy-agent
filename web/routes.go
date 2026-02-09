@@ -33,6 +33,7 @@ func RegisterRoutes(r *mux.Router, a *agent.Agent, cfg agent.Config) {
 	r.HandleFunc("/stream", AgentStreamHandler(a)).Methods("GET") // 流式获取 AI 响应
 
 	// WebSocket API：支持实时双向通信
+	// 注意：WebSocket连接应该在CORS处理之前注册，避免被CORS中间件干扰
 	r.HandleFunc("/ws", WebSocketHandler(a)).Methods("GET") // WebSocket 连接端点
 
 	// 静态文件服务：提供 HTML 客户端界面

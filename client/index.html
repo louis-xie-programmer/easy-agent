@@ -656,25 +656,36 @@
         function connect() {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             const wsUrl = `${protocol}//${window.location.host}/ws`;
+            console.log('[Frontend] Attempting to connect to WebSocket:', wsUrl);
+            
             ws = new WebSocket(wsUrl);
 
             ws.onopen = () => {
+                console.log('[Frontend] WebSocket connected successfully');
                 updateStatus(true);
                 startPing();
                 loadSessions();
                 loadModels();
             };
-            ws.onclose = () => {
+            
+            ws.onclose = (event) => {
+                console.log('[Frontend] WebSocket closed:', event.code, event.reason);
                 updateStatus(false);
                 stopPing();
                 setTimeout(connect, 3000);
             };
+            
+            ws.onerror = (error) => {
+                console.error('[Frontend] WebSocket error:', error);
+            };
+            
             ws.onmessage = (event) => {
+                console.log('[Frontend] Received message:', event.data);
                 try {
                     const msg = JSON.parse(event.data);
                     handleMessage(msg);
                 } catch (e) {
-                    console.error('Parse error:', e);
+                    console.error('[Frontend] Parse error:', e);
                 }
             };
         }
@@ -703,7 +714,11 @@
             switch (msg.type) {
                 case 'token':
                     setThinking(false);
-                    if (msg.payload && msg.payload.text) appendToken(msg.payload.text);
+                    if (msg.payload && msg.payload.text) {
+                        appendToken(msg.payload.text);
+                        // 同时添加到主消息区域
+                        appendAIMessage(msg.payload.text);
+                    }
                     break;
                 case 'thinking':
                     if (msg.payload && msg.payload.text) logToThinkingArea(msg.payload.text, 'thinking');
@@ -833,7 +848,7 @@
 
             let jsonStr = "";
 
-            // 1. Try to extract JSON from markdown code block (```json ... ```)
+            // 1. Try to extract JSON from markdown code block (``json ... ```)
             if (trimmed.startsWith('```json') && trimmed.endsWith('```')) {
                  jsonStr = trimmed.substring(7, trimmed.length - 3).trim();
                  console.log("renderRichContent extracted jsonStr from ```json:", jsonStr); // DEBUG

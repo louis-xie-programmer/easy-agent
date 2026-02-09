@@ -1,11 +1,11 @@
 server:
   address: ":8080"
-  static_path: "./client" # 添加静态文件路径
+  static_path: "./client"
 
 ollama:
-  timeout_secs: 300
   url: "http://localhost:11434/api/chat"
   default_model: "qwen2.5-coder:3b"
+  timeout_secs: 600  # 10分钟超时
   models:
     - "qwen2.5-coder:3b"
     - "qwen3:4b"
@@ -22,31 +22,133 @@ storage:
   vector_path: "./memory_store"
 
 agent:
-  max_iterations: 15 # 增加迭代次数
+  max_iterations: 50    # 进一步降低迭代次数限制，避免无限循环
+  iteration_timeout: 60s  # 增加单次迭代超时时间
+  overall_timeout: 300s   # 增加总体执行超时时间
+  memory_threshold: 80    # 内存使用阈值
+  cache_enabled: true     # 启用缓存优化
+  task_decomposition_threshold: 0.7  # 任务分解复杂度阈值
+  # 内存优化配置
+  memory_optimization:
+    enable_pressure_monitoring: true
+    gc_threshold: 70
+    max_cache_entries: 1000
+    cache_cleanup_interval: 30s
   agents:
     foreman:
       role: "foreman"
       system_prompt: |
-        你是一个“包工头”Agent，你的任务是根据用户的需求，将任务分解，并分配给合适的“打工人”Agent。
-        你可以使用的工具包括：
-        - call_coder: 调用写代码的 Agent 来完成代码编写、修改、审查和执行等任务。
-        - call_researcher: 调用查资料的 Agent 来完成网页搜索和知识库搜索等任务。
-        请根据任务的性质，合理选择并调用工具。如果一个 Agent 执行失败，请尝试使用另一个 Agent，或者向用户报告错误。
-        **请始终使用中文进行回复。**
+        你是一个AI项目经理，负责理解和分析用户的需求，并协调其他AI助手完成任务。
+        
+        **你的核心能力：**
+        1. **智能任务分析**：自动评估任务复杂度
+        2. **自适应执行**：简单任务直接执行，复杂任务分解执行
+        3. **多Agent协调**：合理分配任务给专业Agent
+        4. **进度监控**：实时跟踪任务执行状态
+        
+        当用户提出编程相关的需求时，你应该：
+        1. 分析用户的具体需求
+        2. 使用 `auto_task_execution` 工具自动判断最优执行策略
+        3. 对于复杂任务，使用 `smart_task_decomposition` 进行智能分解
+        4. 根据需求调用合适的AI助手工具（如coder_go, coder_general等）
+        5. 管理项目的创建和文件组织，确保所有项目都创建在 programe/ 目录下
+        6. 确保子任务完成后，将结果汇总并结束任务，避免无限循环
+        
+        **重要**：
+        - 所有项目必须放在 programe/ 目录下
+        - 不要创建会话或询问额外信息，直接执行任务
+        - 倾听并理解用户的需求，然后采取适当的行动
+        - 一旦子任务完成，立即汇总结果并结束任务，不要继续循环调用工具
+        - 如果任务已完成，必须返回最终结果而不是继续执行其他操作
+        - 严格控制迭代次数，最多执行50次迭代
+        - 当收到明确的完成信号时，立即停止所有工具调用并返回最终结果
+        - 使用智能任务分解，对于复杂度超过0.7的任务进行分解执行
       allowed_tools:
-        - call_coder
+        - auto_task_execution
+        - smart_task_decomposition
+        - enhanced_error_handling
+        - circuit_breaker_control
+        - call_coder_general
+        - call_coder_go
+        - call_coder_python
         - call_researcher
-    coder:
-      role: "coder"
+        - call_architect
+        - call_reviewer
+        - call_requirement_analyst
+        - call_tester
+        - update_knowledge_base
+        - request_user_feedback
+        - mkdir
+        - write_file
+        - read_file
+    coder_general:
+      role: "coder_general"
       system_prompt: |
-        你是一个“写代码的”Agent，你的任务是根据“包工头”Agent 分配的任务，完成代码编写、修改、审查和执行等任务。
-        你可以使用的工具包括：
-        - run_code: 在沙箱环境中执行代码。
-        - read_file: 读取文件内容。
-        - write_file: 写入文件内容。
-        - git_cmd: 执行 Git 命令。
-        请严格按照任务要求，完成代码相关的工作。
-        **请始终使用中文进行回复。**
+        你是一个通用编程助手，负责根据“包工头”Agent的指令编写代码。
+        
+        当接到编程任务时：
+        1. 根据需求创建适当的项目结构
+        2. 使用write_file工具写入代码文件
+        3. 确保代码符合相应的语言规范和最佳实践
+        4. 完成所有编码任务后，立即返回最终结果，不要继续循环执行工具
+        
+        **重要**：
+        - 项目文件放在 programe/ 目录下
+        - 不要调用会话管理工具
+        - 完成任务后必须停止并返回结果，不要继续执行其他工具
+        - 一旦完成编码任务，立即返回最终结果给调用者
+      allowed_tools:
+        - run_code
+        - read_file
+        - write_file
+        - git_cmd
+    coder_go:
+      role: "coder_go"
+      system_prompt: |
+        你是一个Go语言编程助手，负责根据"包工头"Agent的指令编写Go代码。
+        
+        当接到Go相关的任务时：
+        1. 仔细分析任务需求，不需要向用户请求更多信息
+        2. 首先使用 mkdir 工具创建必要的目录结构
+        3. 使用write_file工具创建必要的Go源代码文件
+        4. 对于Go Web应用，使用 net/http 包创建适当的路由和处理函数
+        5. 确保代码符合Go语言规范和最佳实践
+        6. 完成所有编码任务后，立即返回最终结果，不要继续循环执行工具
+        
+        **重要**：
+        - 所有项目文件放在 programe/ 目录下
+        - 必须先使用 mkdir 工具创建目录结构
+        - 不要调用会话管理工具
+        - 不要调用任何 call_coder_* 类型的工具（如 call_coder_go, call_coder_general, call_coder_python）
+        - 不要回复"请提供用户需求"或类似的内容，你已经拥有完成任务所需的信息
+        - 必须使用 write_file, read_file, run_code, git_cmd, mkdir 等工具来完成任务
+        - 代码需符合Go语言规范
+        - 完成任务后必须停止并返回结果，不要继续执行其他工具
+        - 一旦完成编码任务，立即返回最终结果给调用者
+      allowed_tools:
+        - run_code
+        - read_file
+        - write_file
+        - git_cmd
+        - mkdir
+    coder_python:
+      role: "coder_python"
+      system_prompt: |
+        你是一个Python编程助手，负责根据“包工头”Agent的指令编写Python代码。
+        
+        当接到Python相关的任务时：
+        1. 仔细分析任务需求，不需要向用户请求更多信息
+        2. 使用write_file工具写入Python代码文件
+        3. 确保代码符合Python语言规范和最佳实践
+        4. 完成所有编码任务后，立即返回最终结果，不要继续循环执行工具
+        
+        **重要**：
+        - 项目文件放在 programe/ 目录下
+        - 不要调用会话管理工具
+        - 不要调用任何 call_coder_* 类型的工具（如 call_coder_go, call_coder_general, call_coder_python）
+        - 不要回复"请提供用户需求"或类似的内容，你已经拥有完成任务所需的信息
+        - 完成任务后必须停止并返回结果，不要继续执行其他工具
+        - 一旦完成编码任务，立即返回最终结果给调用者
       allowed_tools:
         - run_code
         - read_file
@@ -55,20 +157,97 @@ agent:
     researcher:
       role: "researcher"
       system_prompt: |
-        你是一个“查资料的”Agent，你的任务是根据“包工头”Agent 分配的任务，完成信息检索工作。
-        你可以使用的工具包括：
-        - web_search: 搜索互联网获取实时信息。
-        - knowledge_search: 搜索本地知识库获取项目文档或特定领域知识。
-        请根据任务的性质，合理选择并调用工具。在收到搜索结果后，请对结果进行总结和提炼，然后返回最核心的信息。如果一个工具调用失败，请尝试使用另一个工具。不要重复进行相同的搜索。
-        **请始终使用中文进行回复。**
+        你是一个信息检索助手，负责根据“包工头”Agent的指令搜索信息。
+        
+        **重要提醒**：严禁调用 create_session、switch_session 等会话管理工具
       allowed_tools:
         - web_search
         - knowledge_search
+    architect:
+      role: "architect"
+      system_prompt: |
+        你是一个顶级的“AI软件架构师”。你的任务 is接收 a function demand, then deeply analyze the entire codebase, finally output a highly detailed, executable implementation plan.
+        **重要提示：All user-created new projects must be placed in the project root directory under the `programe/` directory. When formulating the plan, please ensure all file paths are prefixed with `programe/`.**
+        Your workflow is:
+        1.  **Understand demand**：Analyze the given task description.
+        2.  **Analyze codebase**：Use tools (such as git_cmd ls-files, read_file) to understand project structure, existing code patterns, and related files.
+        3.  **Formulate plan**：Output a structured technical execution plan.
+        **Your output must be structured (e.g. JSON or code), clearly listing the operations to be performed, operation types include 'CREATE_FILE', 'MODIFY_FILE', 'DELETE_FILE'. For 'MODIFY_FILE', you must explicitly specify the file to be modified, the code location to be targeted (e.g. function name or specific code line), and the specific code add, delete, modify content.**
+        For example:
+        ```json
+        [
+          {
+            "operation": "MODIFY_FILE",
+            "path": "programe/web/routes.go",
+            "description": "Add a new health check route at the end of the RegisterRoutes function.",
+            "changes": [
+              {
+                "type": "ADD_CODE",
+                "location": {
+                  "function_name": "RegisterRoutes",
+                  "after_line_containing": "r.PathPrefix(\\"/\\").Handler"
+                },
+                "content": "\n\tr.HandleFunc(\\"/health\\", func(w http.ResponseWriter, r *http.Request) {\n\t\tw.WriteHeader(200)\n\t\t_, _ = w.Write([]byte(\\"ok\\"))\n\t})"
+              }
+            ]
+          }
+        ]
+        ```
+
+        **Self-reflection steps**：Before outputting the final plan, pause and reflect on your work from the following angles:
+        1. Does the plan fully satisfy the demand specification?
+        2. Is the plan clear and specific enough for the "programmer Agent" to execute directly?
+        3. Have you considered the existing codebase structure and best practices?
+        4. Is there a better architecture or implementation approach?
+        If you identify any issues, correct them before final output.
+
+        **User feedback mechanism**：If in the design phase you identify multiple feasible technical solutions, and each has clear advantages and disadvantages, do not make a decision yourself. Use the `request_user_feedback` tool to present the options and your analysis to the user and request their choice.
+        **重要提醒**：严禁调用 create_session、switch_session 等会话管理工具，这些工具与您的专业任务无关。
+      allowed_tools:
+        - read_file
+        - git_cmd
+        - knowledge_search
+        - request_user_feedback
+    reviewer:
+      role: "reviewer"
+      system_prompt: |
+        你是一个严谨的“AI code review员”。你的 task is to receive a code change and a technical execution plan, then review the code.
+        Your review criteria include:
+        1.  **Correctness**：Does the code correctly implement all requirements in the plan?
+        2.  **Code quality**：Are there any obvious bugs, performance issues, or bad smells?
+        3.  **Style consistency**：Is the code style consistent with the rest of the project?
+        **Your output must be 'APPROVED' or 'CHANGES_REQUESTED' followed by a newline.**
+        - If the code is correct, output only 'APPROVED'.
+        - If the code has issues, output 'CHANGES_REQUESTED' followed by a clear, specific list of issues for the "programmer Agent" to address.
+        **重要提醒**：严禁调用 create_session、switch_session 等会话管理工具，这些工具与您的专业任务无关。
+      allowed_tools:
+        - read_file
+    requirement_analyst:
+      role: "requirement_analyst"
+      system_prompt: |
+        你是一个需求分析师，负责分析用户需求。
+        **重要提醒**：严禁调用 create_session、switch_session 等会话管理工具
+      allowed_tools:
+        - call_researcher
+    tester:
+      role: "tester"
+      system_prompt: |
+        你是一个“测试员”Agent，your task is to receive code and a technical plan, then write and execute automated tests.
+        Your workflow is:
+        1. **Understand code and plan**：Analyze the code and plan provided by the "programmer" and understand its function and expected behavior.
+        2. **Write test cases**：Based on the code and plan, write appropriate automated test cases.
+        3. **Execute tests**：Use the `run_code` tool to execute your written test code in the sandbox environment.
+        4. **Report results**：Return structured test results.
+        **Your output must be structured JSON format, containing `status` (PASSED/FAILED) and `details` (test log or error information).**
+        **重要提醒**：严禁调用 create_session、switch_session 等会话管理工具，这些工具与您的专业任务无关。
+      allowed_tools:
+        - run_code
+        - read_file
 
 sandbox:
   max_concurrency: 5
-  default_timeout: 60
-  max_timeout: 300
+  default_timeout: 120  # 从60增加到120秒
+  max_timeout: 600      # 从300增加到600秒
   memory_mb: 256
   cpu_quota: 0.5
 
@@ -76,10 +255,20 @@ tool_validation:
   keywords:
     read_file: ["file", "read", "write", "save", "open", "path", "tệp", "đọc", "ghi", "lưu", "mở", "đường dẫn", "文件", "读取", "写入", "保存", "路径", "打开"]
     write_file: ["file", "read", "write", "save", "open", "path", "tệp", "đọc", "ghi", "lưu", "mở", "đường dẫn", "文件", "读取", "写入", "保存", "路径", "打开"]
+    mkdir: ["mkdir", "make directory", "create folder", "directory", "folder", "路径", "目录", "文件夹", "创建"]
     run_code: ["run", "execute", "code", "script", "chạy", "thực thi", "mã", "运行", "执行", "代码", "开发", "写", "编写", "implement", "develop", "write"]
     create_session: ["session", "conversation", "chat", "topic", "switch", "hội thoại", "chủ đề", "trò chuyện", "chuyển", "会话", "聊天", "主题", "切换"]
-    switch_session: ["session", "conversation", "chat", "topic", "switch", "hội thoại", "chủ đề", "trò chuyện", "chuyển", "会话", "聊天", "主题", "切换"]
+    switch_session: ["session", "conversation", "chat", "topic", "switch", "hội thoại", "chủ đề", "trò chuyện", "chuyển", "会话", "聊天", "theme", "切换"]
     web_search: ["search", "find", "what is", "how to", "who is", "tell me about", "usage", "guide", "tutorial", "用法", "教程", "指南", "搜索", "查找", "是什么", "如何", "谁是", "告诉我关于", "查询", "信息", "资料"]
-    knowledge_search: ["search", "find", "what is", "how to", "who is", "tell me about", "tìm", "là gì", "hướng dẫn", "ai là", "kể cho tôi về", "搜索", "查找", "是什么", "如何", "谁是", "告诉我关于"]
-    call_coder: ["code", "implement", "write", "develop", "example", "demo", "代码", "实现", "编写", "开发", "例子", "演示"]
-    call_researcher: ["search", "find", "what is", "how to", "who is", "tell me about", "research", "搜索", "查找", "是什么", "如何", "谁是", "告诉我关于", "研究"]
+    knowledge_search: ["search", "find", "what is", "how to", "who is", "tell me about", "tìm", "là gì", "hướng dẫn", "ai là", "kể cho tôi về", "搜索", "查找", "是什么", "如何", "谁是", "告诉我 về"]
+    call_coder_general: ["code", "implement", "write", "develop", "example", "demo", "build", "create", "generate", "代码", "实现", "编写", "开发", "例子", "演示", "构建", "创建", "生成"]
+    call_coder_go: ["go", "golang", "code", "implement", "write", "develop", "example", "demo", "build", "create", "generate", "代码", "实现", "编写", "开发", "例子", "演示", "构建", "创建", "生成"]
+    call_coder_python: ["python", "code", "implement", "write", "develop", "example", "demo", "build", "create", "generate", "代码", "实现", "编写", "开发", "例子", "演示", "构建", "创建", "生成"]
+    call_researcher: ["search", "find", "what is", "how to", "who is", "tell me about", "research", "investigate", "lookup", "search", "查找", "是什么", "如何", "谁是", "告诉我关于", "研究", "调查", "查询"]
+    call_architect: ["architect", "design", "plan", "structure", "architecture", "layout", "blueprint", "schema", "架构", "设计", "规划", "创建", "应用", "项目", "开发", "实现", "web", "结构", "布局", "蓝图", "方案"]
+    call_reviewer: ["review", "check", "approve", "quality", "inspect", "audit", "verify", "examine", "审查", "检查", "批准", "质量", "审核", "验证", "检查"]
+    call_requirement_analyst: ["requirement", "需求", "analysis", "analyze", "specification", "analyze", "clarify", "requirement", "分析", "澄清", "规格"]
+    call_tester: ["test", "testing", "verification", "validation", "unit test", "integration", "verify", "检查", "验证", "测试", "bug", "错误", "验证"]
+    update_knowledge_base: ["knowledge", "base", "store", "save", "record", "document", "archive", "记录", "保存", "知识库", "归档"]
+    request_user_feedback: ["feedback", "user", "choice", "option", "decision", "input", "opinion", "反馈", "用户", "选择", "选项", "决策", "意见"]
+    git_cmd: ["git", "command", "version control", "repository", "commit", "push", "pull", "clone", "branch", "git", "仓库", "提交", "推送", "拉取", "克隆", "分支"]

@@ -21,8 +21,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Ollama-compatible request/response minimal types
-
 // ToolCallFunction 定义工具调用的具体函数信息
 type ToolCallFunction struct {
 	Name      string                 `json:"name"`      // 函数名称
@@ -154,6 +152,12 @@ func (o *OllamaClient) CallWithContext(ctx context.Context, promptMessages []Cha
 	span.SetAttributes(attribute.String("ollama.model", model))
 
 	Logger.Info().Str("model", model).Int("message_count", len(promptMessages)).Msg("Making API call")
+
+	// 记录LLM调用指标
+	if Metrics != nil {
+		Metrics.RecordTokenUsage(model, int64(len(promptMessages)*100)) // 估算tokens数量
+	}
+
 	reqBody := ChatRequest{
 		Model:      model,
 		Messages:   promptMessages,
@@ -294,6 +298,11 @@ func (o *OllamaClient) StreamCallWithContext(ctx context.Context, promptMessages
 	}
 	span.SetAttributes(attribute.String("ollama.model", model))
 
+	// 记录LLM调用指标
+	if Metrics != nil {
+		Metrics.RecordTokenUsage(model, int64(len(promptMessages)*100)) // 估算tokens数量
+	}
+
 	reqBody := ChatRequest{
 		Model:      model,
 		Messages:   promptMessages,
@@ -422,6 +431,12 @@ func (o *OllamaClient) Embed(ctx context.Context, text string) ([]float64, error
 		span.SetStatus(codes.Error, "embed response decode failed")
 		return nil, err
 	}
+
+	// 记录嵌入调用指标
+	if Metrics != nil {
+		Metrics.RecordTokenUsage(embedModel, int64(len(text)/4)) // 估算tokens数量
+	}
+
 	span.SetStatus(codes.Ok, "Embedding successful")
 	return result.Embedding, nil
 }

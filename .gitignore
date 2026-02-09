@@ -4,5 +4,6 @@
 /tools_demo.go
 /request.json
 .idea/
-logs/
 memory_store/
+programe/
+blog*.md

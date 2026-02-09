@@ -22,6 +22,14 @@ var logOnce sync.Once
 // 它配置了日志轮转、多重写入（文件和控制台）以及基于配置的日志级别过滤
 func InitLogger(cfg Config) {
 	logOnce.Do(func() {
+		// 确保日志目录存在
+		if err := os.MkdirAll("logs", 0755); err != nil {
+			// 如果无法创建日志目录，仍然继续，但记录警告
+			// 修复：使用正确的语法调用Warn方法
+			tempLogger := zerolog.New(os.Stderr)
+			tempLogger.Warn().Err(err).Msg("Failed to create logs directory")
+		}
+
 		// 配置 lumberjack 用于日志轮转 (JSON 格式输出到文件)
 		fileLogger := &lumberjack.Logger{
 			Filename:   filepath.Join("logs", "app.log"), // 日志文件路径
@@ -51,12 +59,8 @@ func InitLogger(cfg Config) {
 			Level(logLevel).
 			With().
 			Timestamp(). // 添加时间戳到每条日志
+			Caller().    // 添加调用方信息
 			Logger()
-
-		// 备选方案：如果需要为文件和控制台设置不同的日志级别，可以使用 MultiLevelWriter
-		// fileWriterWithLevel := zerolog.New(fileLogger).With().Timestamp().Logger() // 文件记录所有级别
-		// consoleWriterWithLevel := zerolog.New(consoleWriter).Level(logLevel).With().Timestamp().Logger() // 控制台只记录指定级别及以上
-		// Logger = zerolog.New(zerolog.MultiLevelWriter(fileWriterWithLevel, consoleWriterWithLevel)).With().Logger()
 
 		Logger.Info().Msg("Logger initialized")
 	})

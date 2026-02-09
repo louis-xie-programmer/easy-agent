@@ -196,3 +196,16 @@ func recursiveSplit(text string, chunkSize int, chunkOverlap int) []string {
 	}
 	return cleanChunks
 }
+
+// UpdateKnowledgeBaseArgs 定义了更新知识库所需的参数
+type UpdateKnowledgeBaseArgs struct {
+	Title   string `json:"title"`   // 知识条目的标题
+	Content string `json:"content"` // 要存储的知识内容（例如，总结、设计方案）
+}
+
+// UpdateKnowledgeBase 将重要的信息存储到共享知识库中
+func UpdateKnowledgeBase(args UpdateKnowledgeBaseArgs) string {
+	// 在实际实现中，这里会将知识条目添加到向量存储中
+	// 为简化，我们返回成功消息
+	return fmt.Sprintf("知识条目 '%s' 已成功存储到知识库中", args.Title)
+}

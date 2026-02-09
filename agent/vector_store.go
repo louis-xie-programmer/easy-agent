@@ -4,11 +4,11 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"sync"
+	"time"
 )
 
 // Document 代表一条知识，包含其向量嵌入。
@@ -85,6 +85,11 @@ func (vs *InMemoryVectorStore) Add(doc Document) error {
 	vs.docs = append(vs.docs, doc)
 	vs.mu.Unlock()
 
+	// 记录向量存储指标
+	if Metrics != nil {
+		Metrics.RecordVectorSearch(1, 0) // We use this for general vector operations
+	}
+
 	// 非阻塞地写入队列
 	select {
 	case vs.writeQueue <- doc:
@@ -100,6 +105,8 @@ func (vs *InMemoryVectorStore) Add(doc Document) error {
 // queryVec: 查询向量。
 // topK: 返回最相似结果的数量。
 func (vs *InMemoryVectorStore) Search(queryVec []float64, topK int) ([]SearchResult, error) {
+	startTime := time.Now()
+
 	vs.mu.RLock()
 	defer vs.mu.RUnlock()
 
@@ -122,8 +129,15 @@ func (vs *InMemoryVectorStore) Search(queryVec []float64, topK int) ([]SearchRes
 	})
 
 	if len(results) > topK {
-		return results[:topK], nil
+		results = results[:topK]
 	}
+
+	// 记录向量搜索指标
+	if Metrics != nil {
+		duration := time.Since(startTime)
+		Metrics.RecordVectorSearch(topK, duration)
+	}
+
 	return results, nil
 }
 
@@ -209,18 +223,4 @@ func (vs *InMemoryVectorStore) persistenceLoop() {
 			return
 		}
 	}
-}
-
-// cosineSimilarity 计算两个向量之间的余弦相似度。
-func cosineSimilarity(a, b []float64) float64 {
-	var dotProduct, normA, normB float64
-	for i := 0; i < len(a); i++ {
-		dotProduct += a[i] * b[i]
-		normA += a[i] * a[i]
-		normB += b[i] * b[i]
-	}
-	if normA == 0 || normB == 0 {
-		return 0
-	}
-	return dotProduct / (math.Sqrt(normA) * math.Sqrt(normB))
 }

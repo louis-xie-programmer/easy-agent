@@ -1,0 +1,35 @@
+{"level":"info","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/logger.go:65","message":"Logger initialized"}
+{"level":"warn","error":"open memory_store\\vectors.gob: The system cannot find the file specified.","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/vector_store_parallel.go:35","message":"Could not load vectors from disk, starting fresh."}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"reviewer","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"architect","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"coder_python","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"foreman","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"coder_general","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"coder_go","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"tester","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"researcher","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"enable_metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:130","message":"ToolCache config values"}
+{"level":"info","num_counters":2000000,"max_cost":268435456,"buffer_items":32,"metrics":true,"time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/agent/tool_cache.go:138","message":"Creating ristretto cache with config"}
+{"level":"info","agent":"requirement_analyst","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:147","message":"Agent created with default tools"}
+{"level":"info","address":":8083","ollama_url":"http://localhost:11434/api/chat","default_model":"qwen2.5-coder:3b","time":"2026-02-08T21:24:12+08:00","caller":"G:/wxblog/easy-agent/main.go:201","message":"Agent listening"}
+{"level":"info","time":"2026-02-08T21:24:41+08:00","caller":"G:/wxblog/easy-agent/main.go:211","message":"Shutting down server..."}
+{"level":"info","time":"2026-02-08T21:24:41+08:00","caller":"G:/wxblog/easy-agent/main.go:223","message":"Shutting down agents and cleaning up resources"}
+{"level":"info","time":"2026-02-08T21:24:41+08:00","caller":"G:/wxblog/easy-agent/main.go:225","message":"Server exiting"}
+{"level":"info","path":"memory_store\\vectors.gob","time":"2026-02-08T21:24:41+08:00","caller":"G:/wxblog/easy-agent/agent/vector_store_parallel.go:128","message":"ParallelVectorStore saved to disk."}
+{"level":"info","time":"2026-02-08T21:24:41+08:00","caller":"G:/wxblog/easy-agent/agent/logger.go:73","message":"Logger shutting down."}

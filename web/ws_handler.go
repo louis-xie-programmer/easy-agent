@@ -120,16 +120,18 @@ func init() {
 // a: Agent 核心实例
 func WebSocketHandler(a *agent.Agent) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		log.Printf("[WS] New connection attempt from %s", r.RemoteAddr)
 
 		// 将 HTTP 连接升级为 WebSocket 连接
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
-			log.Println("WS upgrade:", err)
+			log.Printf("[WS] Upgrade failed: %v", err)
 			return
 		}
 		defer conn.Close() // 确保 WebSocket 连接在函数退出时关闭
 
 		client := &Client{conn: conn} // 创建新的客户端实例
+		log.Printf("[WS] Connection upgraded successfully")
 
 		// 将新客户端添加到活跃客户端列表中
 		clientsMutex.Lock()
@@ -155,18 +157,24 @@ func WebSocketHandler(a *agent.Agent) http.HandlerFunc {
 			if err := conn.ReadJSON(&msg); err != nil {
 				// 检查是否为意外的关闭错误
 				if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-					log.Println("[WS] read error:", err)
+					log.Printf("[WS] Unexpected close error: %v", err)
+				} else {
+					log.Printf("[WS] Read error (may be normal disconnect): %v", err)
 				}
 				return // 退出循环，关闭连接
 			}
 
+			log.Printf("[WS] Received message type: %s", msg.Type)
+
 			switch msg.Type {
 
 			case "ping":
+				log.Printf("[WS] Sending pong response")
 				client.SafeWriteJSON(map[string]any{"type": "pong"}) // 回复 pong 消息
 				continue
 
 			case "stop":
+				log.Printf("[WS] Stop command received")
 				client.Cancel() // 取消当前正在进行的 Agent 操作
 				client.SafeWriteJSON(agent.StreamEvent{
 					Type:    "status",
@@ -178,6 +186,7 @@ func WebSocketHandler(a *agent.Agent) http.HandlerFunc {
 				var p WSPrompt
 				// 解析提示消息负载
 				if err := json.Unmarshal(msg.Payload, &p); err != nil {
+					log.Printf("[WS] Invalid prompt format: %v", err)
 					client.SafeWriteJSON(agent.StreamEvent{
 						Type:    "error",
 						Payload: agent.ErrorEventPayload{Message: "invalid prompt format"},
@@ -187,6 +196,7 @@ func WebSocketHandler(a *agent.Agent) http.HandlerFunc {
 
 				// 验证提示或图片是否为空
 				if p.Prompt == "" && len(p.Images) == 0 {
+					log.Printf("[WS] Empty prompt received")
 					client.SafeWriteJSON(agent.StreamEvent{
 						Type:    "error",
 						Payload: agent.ErrorEventPayload{Message: "prompt or image is required"},
@@ -194,6 +204,7 @@ func WebSocketHandler(a *agent.Agent) http.HandlerFunc {
 					continue
 				}
 
+				log.Printf("[WS] Processing prompt: %s", p.Prompt)
 				// 在新的 goroutine 中处理提示，避免阻塞读取循环
 				go handlePromptWS(client, a, r.Context(), p)
 
@@ -201,16 +212,19 @@ func WebSocketHandler(a *agent.Agent) http.HandlerFunc {
 				var c WSConfirmation
 				// 解析工具确认消息负载
 				if err := json.Unmarshal(msg.Payload, &c); err != nil {
+					log.Printf("[WS] Invalid confirmation format: %v", err)
 					client.SafeWriteJSON(agent.StreamEvent{
 						Type:    "error",
 						Payload: agent.ErrorEventPayload{Message: "invalid confirmation format"},
 					})
 					continue
 				}
+				log.Printf("[WS] Processing tool confirmation: %s", c.ConfirmationID)
 				// 解决工具确认请求
 				a.GetConfirmationManager().ResolveRequest(c.ConfirmationID, c.Allowed)
 
 			default:
+				log.Printf("[WS] Unknown message type: %s", msg.Type)
 				client.SafeWriteJSON(agent.StreamEvent{
 					Type:    "error",
 					Payload: agent.ErrorEventPayload{Message: "unknown ws event type"},

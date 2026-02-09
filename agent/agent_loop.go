@@ -42,14 +42,25 @@ type Agent struct {
 	prompts                 *PromptManager
 	vectorStore             VectorStore // 使用接口类型
 	maxIterations           int
+	iterationTimeout        time.Duration // 单次迭代超时时间
 	toolRegistry            *ToolRegistry
 	confirmationManager     *ConfirmationManager
+	toolValidator           *ToolValidator // 工具验证器
 	config                  Config
 	sandboxOnce             sync.Once
 	runCodeSandboxSemaphore chan struct{}
 	role                    string
 	allowedTools            map[string]bool
 	otherAgents             map[string]*Agent
+	otherAgentsMu           sync.RWMutex // 保护 otherAgents 的并发访问
+	toolRegistryMu          sync.RWMutex // 保护 toolRegistry 的并发访问
+
+	// 沙箱池化管理
+	sandboxPool *SandboxPool // 沙箱池管理器
+
+	// 任务规划和执行
+	taskPlanner  *TaskPlanner
+	taskExecutor *TaskExecutor
 }
 
 // NewAgent 创建新的代理实例
@@ -69,26 +80,55 @@ func NewAgent(l LLMProvider, m *MemoryV3, vs VectorStore, cfg Config, agentConfi
 		prompts.SetSystemPrompt(agentConfig.SystemPrompt)
 	}
 
+	// 解析迭代超时时间
+	iterationTimeout, err := time.ParseDuration(cfg.Agent.IterationTimeout)
+	if err != nil {
+		iterationTimeout = 30 * time.Second // 默认30秒
+	}
+
 	a := &Agent{
 		llm:                 l,
 		mem:                 m,
 		prompts:             prompts,
 		vectorStore:         vs,
 		maxIterations:       cfg.Agent.MaxIterations,
+		iterationTimeout:    iterationTimeout,
 		toolRegistry:        NewToolRegistry(),
 		confirmationManager: NewConfirmationManager(),
+		toolValidator:       NewToolValidator(DefaultToolValidationPolicy()),
 		config:              cfg,
 		role:                agentConfig.Role,
 		allowedTools:        allowedTools,
 		otherAgents:         make(map[string]*Agent), // 初始化为空 map
 	}
-	a.registerTools() // 注册工具
+
+	// 注意：任务规划器和执行器将在外部初始化后设置
+
+	// 初始化工具缓存
+	// cacheConfig := DefaultToolCacheConfig()
+	// if toolCache, err := NewToolCache(cacheConfig); err == nil {
+	// 	a.toolCache = toolCache
+	// } else {
+	// 	Logger.Error().Err(err).Msg("Failed to initialize tool cache")
+	// }
+
+	// 工具注册现在由 PluginManager 在外部处理，不再在此处调用 registerTools
 	return a
 }
 
 // SetOtherAgents 设置其他 Agent 实例的引用
 func (a *Agent) SetOtherAgents(otherAgents map[string]*Agent) {
 	a.otherAgents = otherAgents
+}
+
+// InitializeTaskComponents 初始化任务规划和执行组件
+func (a *Agent) InitializeTaskComponents() {
+	// 初始化任务规划器和执行器
+	plannerConfig := DefaultTaskPlannerConfig()
+	executorConfig := DefaultTaskExecutorConfig()
+
+	a.taskPlanner = NewTaskPlanner(plannerConfig, a)
+	a.taskExecutor = NewTaskExecutor(executorConfig, a.taskPlanner)
 }
 
 // registerTools 根据 Agent 的 allowedTools 字段注册工具
@@ -98,12 +138,19 @@ func (a *Agent) registerTools() {
 		&RunCodeTool{},
 		&ReadFileTool{},
 		&WriteFileTool{},
+		&MkdirTool{}, // 添加 mkdir 工具
 		&GitCmdTool{},
 		&CreateSessionTool{},
 		&SwitchSessionTool{},
 		&KnowledgeSearchTool{},
-		&CallCoderTool{},
+		&CallCoderGeneralTool{},
+		&CallCoderGoTool{},
+		&CallCoderPythonTool{},
 		&CallResearcherTool{},
+		&SmartTaskDecompositionTool{},
+		&AutoTaskExecutionTool{},
+		&EnhancedErrorHandlingTool{},
+		&CircuitBreakerControlTool{},
 	}
 
 	for _, tool := range allTools {
@@ -323,7 +370,7 @@ func (a *Agent) handleToolCalls(ctx context.Context, toolCalls []ToolCall, sessi
 
 				// 等待用户响应
 				allowed := <-ch
-				if !allowed { // 如果用户拒绝
+				if allowedValue, ok := allowed.(bool); !ok || !allowedValue { // 如果用户拒绝
 					events <- StreamEvent{Type: "thinking", Payload: ThinkingEventPayload{Text: "用户拒绝了工具执行请求。"}}
 					toolResults <- ChatMessage{Role: "tool", Content: "User denied the execution of this tool.", Name: tc.Function.Name}
 					return
@@ -390,33 +437,56 @@ func (a *Agent) StreamRunWithSessionAndImages(ctx context.Context, prompt string
 	}
 
 	var lastToolCallHash string // 用于检测重复的工具调用
+	var taskCompleted bool      // 任务完成标志
+
 	// 代理执行循环
 	for iter := 0; iter < a.maxIterations; iter++ {
-		continueLoop, newMessages := a._runIteration(ctx, prompt, sessionID, messages, &lastToolCallHash, events)
+		Logger.Debug().Int("iteration", iter+1).Int("max_iterations", a.maxIterations).Msg("Starting iteration")
+
+		continueLoop, newMessages, completed := a._runIteration(ctx, prompt, sessionID, messages, &lastToolCallHash, events)
 		messages = newMessages
+		taskCompleted = completed
+
 		if !continueLoop { // 如果 _runIteration 返回 false，表示循环结束
+			Logger.Info().Int("iterations_used", iter+1).Bool("task_completed", taskCompleted).Msg("Agent loop terminated")
 			break
+		}
+
+		// 检查是否接近迭代限制
+		if iter >= a.maxIterations-5 {
+			Logger.Warn().Int("remaining_iterations", a.maxIterations-iter).Msg("Approaching iteration limit, forcing completion check")
+			events <- StreamEvent{Type: "thinking", Payload: ThinkingEventPayload{Text: "正在检查任务完成状态..."}}
+
+			// 强制检查任务完成状态
+			if a.checkTaskCompletion(messages, prompt) {
+				Logger.Info().Msg("Task completion detected near iteration limit")
+				taskCompleted = true
+				break
+			}
 		}
 	}
 
-	// 如果迭代次数达到上限，设置 Span 状态为错误
-	if span.IsRecording() {
+	// 处理循环结束状态
+	if taskCompleted {
+		Logger.Info().Msg("Task completed successfully")
+		events <- StreamEvent{Type: "status", Payload: map[string]string{"status": "task_completed"}}
+	} else if span.IsRecording() {
 		span.SetStatus(codes.Error, "Iteration limit reached")
+		Logger.Warn().Int("max_iterations", a.maxIterations).Msg("Iteration limit reached")
+		events <- StreamEvent{Type: "error", Payload: ErrorEventPayload{Message: "迭代次数已达上限，请检查任务是否已完成或需要分解"}}
 	}
-	// 发送错误事件
-	events <- StreamEvent{Type: "error", Payload: ErrorEventPayload{Message: "Iteration limit reached"}}
 }
 
 // _runIteration 执行代理循环的单次迭代
-// 返回一个布尔值，指示是否继续循环，以及更新后的消息列表
-func (a *Agent) _runIteration(ctx context.Context, prompt, sessionID string, messages []ChatMessage, lastToolCallHash *string, events chan<- StreamEvent) (bool, []ChatMessage) {
+// 返回三个值：是否继续循环、更新后的消息列表、任务是否完成
+func (a *Agent) _runIteration(ctx context.Context, prompt, sessionID string, messages []ChatMessage, lastToolCallHash *string, events chan<- StreamEvent) (bool, []ChatMessage, bool) {
 	ctx, span := tracer.Start(ctx, "Agent._runIteration")
 	defer span.End()
 
 	// 1. 调用 LLM 获取响应
 	fullContent, allToolCalls, err := a.processLLMStream(ctx, messages, events)
 	if err != nil {
-		return false, messages
+		return false, messages, false
 	}
 
 	msg := ChoiceMessage{Role: "assistant", Content: fullContent, ToolCalls: allToolCalls}
@@ -435,7 +505,7 @@ func (a *Agent) _runIteration(ctx context.Context, prompt, sessionID string, mes
 			forceTextPrompt, _ := a.prompts.Render("force_text_response", nil)
 			messages = append(messages, ChatMessage{Role: "assistant", ToolCalls: msg.ToolCalls})
 			messages = append(messages, ChatMessage{Role: "user", Content: forceTextPrompt})
-			return true, messages // 继续循环，让 LLM 重新生成响应
+			return true, messages, false // 继续循环，让 LLM 重新生成响应
 		}
 
 		// 检测重复工具调用，防止无限循环
@@ -445,7 +515,7 @@ func (a *Agent) _runIteration(ctx context.Context, prompt, sessionID string, mes
 			// 如果检测到重复，强制 LLM 总结答案
 			forceFinalAnswerMsg, _ := a.prompts.Render("duplicate_tool_call", nil)
 			messages = append(messages, ChatMessage{Role: "user", Content: forceFinalAnswerMsg})
-			return true, messages // 继续循环，让 LLM 总结答案
+			return true, messages, false // 继续循环，让 LLM 总结答案
 		}
 		*lastToolCallHash = currentToolCallHash
 
@@ -464,7 +534,7 @@ func (a *Agent) _runIteration(ctx context.Context, prompt, sessionID string, mes
 			messages = append(messages, res)
 			a.mem.AddMessageToSession(sessionID, res)
 		}
-		return true, messages // 继续循环，将工具结果反馈给 LLM
+		return true, messages, false // 继续循环，将工具结果反馈给 LLM
 	}
 
 	// 3. 如果 LLM 返回文本内容，则认为是最终答案
@@ -482,7 +552,10 @@ func (a *Agent) _runIteration(ctx context.Context, prompt, sessionID string, mes
 	if span.IsRecording() {
 		span.SetStatus(codes.Ok, "Agent finished successfully")
 	}
-	return false, messages // 循环结束
+
+	// 检查是否为任务完成状态
+	taskCompleted := a.checkTaskCompletion(messages, prompt)
+	return false, messages, taskCompleted // 循环结束
 }
 
 // hashToolCalls 计算工具调用的哈希值，用于检测重复的工具调用
@@ -592,4 +665,70 @@ func truncateString(s string, n int) string {
 		return s[:n] + "..."
 	}
 	return s
+}
+
+// checkTaskCompletion 检查任务是否完成
+func (a *Agent) checkTaskCompletion(messages []ChatMessage, originalPrompt string) bool {
+	if len(messages) == 0 {
+		return false
+	}
+
+	// 检查最后几条消息中是否包含完成指示词
+	completionIndicators := []string{
+		"任务完成",
+		"已完成",
+		"完成",
+		"done",
+		"finished",
+		"completed",
+		"success",
+		"成功",
+		"结束",
+		"end",
+	}
+
+	// 检查最近的3条消息
+	startIndex := len(messages) - 3
+	if startIndex < 0 {
+		startIndex = 0
+	}
+
+	for i := startIndex; i < len(messages); i++ {
+		content := strings.ToLower(messages[i].Content)
+		for _, indicator := range completionIndicators {
+			if strings.Contains(content, strings.ToLower(indicator)) {
+				Logger.Debug().Str("indicator", indicator).Msg("Task completion indicator found")
+				return true
+			}
+		}
+	}
+
+	// 检查是否是明确的回答（没有工具调用且内容较长）
+	lastMsg := messages[len(messages)-1]
+	if len(lastMsg.ToolCalls) == 0 && len(strings.TrimSpace(lastMsg.Content)) > 50 {
+		// 检查内容是否像是总结性的回答
+		summaryKeywords := []string{
+			"总结",
+			"综上",
+			"因此",
+			"所以",
+			"最终",
+			"结论",
+			"in conclusion",
+			"therefore",
+			"thus",
+			"summary",
+			"final",
+		}
+
+		contentLower := strings.ToLower(lastMsg.Content)
+		for _, keyword := range summaryKeywords {
+			if strings.Contains(contentLower, strings.ToLower(keyword)) {
+				Logger.Debug().Str("keyword", keyword).Msg("Summary keyword found, likely task completion")
+				return true
+			}
+		}
+	}
+
+	return false
 }
