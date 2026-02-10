@@ -1,9 +1,38 @@
-/agent_memory.json
-/demo_session_memory.json
-/session_demo.go
-/tools_demo.go
-/request.json
+```
+# Go-specific ignores
+*.o
+*.a
+*.out
+*.test
+*.prof
+coverage.out
+vendor/
+
+# Dependencies
+go.sum
+go.mod.bak
+
+# Build artifacts
+bin/
+pkg/
+target/
+
+# Logs and temp files
+*.log
+*.tmp
+
+# Environment
+.env
+.env.local
+.env.*
+
+# Editors
+.vscode/
 .idea/
-memory_store/
-programe/
-blog*.md
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
+```

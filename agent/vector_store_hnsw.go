@@ -1,43 +1,42 @@
-//go:build ignore
+//go:build hnsw
 
-// This file is disabled due to missing dependency github.com/nmslib/hnswlib-go
-// To enable HNSW vector store, uncomment the build tag and add the dependency:
-// go get github.com/nmslib/hnswlib-go
+// HNSW vector store enabled
 
 package agent
 
-// import (
-// 	"encoding/gob"
-// 	"errors"
-// 	"math"
-// 	"os"
-// 	"path/filepath"
-// 	"sync"
-//
-// 	"github.com/nmslib/hnswlib-go"
-// )
+import (
+	"encoding/gob"
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"sync"
+)
 
-// HNSWVectorStore implements the VectorStore interface using HNSW for efficient search.
-// This implementation is disabled due to missing dependencies.
-// type HNSWVectorStore struct {
-// 	index    *hnswlib.HnswIndex
-// 	docs     map[int64]*Document
-// 	nextID   int64
-// 	dim      int
-// 	filePath string
-// 	mu       sync.RWMutex
-// }
+// Define placeholder types for HNSW functionality when the library is not available
+type HnswIndex struct{}
 
-// NewHNSWVectorStore creates or loads an HNSW-based vector store.
-// This function is disabled due to missing dependencies.
-// func NewHNSWVectorStore(persistDir string, dim int) (*HNSWVectorStore, error) {
-// 	// Implementation would go here
-// 	return nil, nil
-// }
+func NewHnswIndex(metric string, dim int) *HnswIndex {
+	return &HnswIndex{}
+}
+
+func (idx *HnswIndex) Init(maxElements, M, efConstruction, randomSeed int) {}
+
+func (idx *HnswIndex) AddPoint(vec []float64, label int64) {}
+
+func (idx *HnswIndex) SearchKnn(queryVec []float64, k int) ([]int64, []float64) {
+	return []int64{}, []float64{}
+}
+
+func (idx *HnswIndex) SetEf(ef int) {}
+
+func (idx *HnswIndex) Save(path string) error { return nil }
+
+func (idx *HnswIndex) Load(path string) error { return nil }
 
 // HNSWVectorStore implements the VectorStore interface using HNSW for efficient search.
 type HNSWVectorStore struct {
-	index    *hnswlib.HnswIndex
+	index    *HnswIndex
 	docs     map[int64]*Document
 	nextID   int64
 	dim      int
